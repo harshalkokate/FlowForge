@@ -35,6 +35,20 @@ export default {
       borderRadius: {
         node: "8px",
       },
+      keyframes: {
+        "slide-up": {
+          "0%": { transform: "translateY(8px)", opacity: "0" },
+          "100%": { transform: "translateY(0)", opacity: "1" },
+        },
+        "fade-in": {
+          "0%": { opacity: "0" },
+          "100%": { opacity: "1" },
+        },
+      },
+      animation: {
+        "slide-up": "slide-up 250ms ease-out",
+        "fade-in": "fade-in 200ms ease-out",
+      },
     },
   },
   plugins: [],

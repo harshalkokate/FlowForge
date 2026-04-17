@@ -1,10 +1,19 @@
-import TopBar from "./components/TopBar";
-import NodePalette from "./components/NodePalette";
+import { useCallback, useState } from "react";
 import Canvas from "./components/Canvas";
-import ConfigPanel from "./components/ConfigPanel";
 import CodePreview from "./components/CodePreview";
+import ConfigPanel from "./components/ConfigPanel";
+import NodePalette from "./components/NodePalette";
+import NodeSearch from "./components/NodeSearch";
+import TopBar from "./components/TopBar";
+import { useShortcuts } from "./hooks/useShortcuts";
 
 export default function App() {
+  const [searchOpen, setSearchOpen] = useState(false);
+  const openSearch = useCallback(() => setSearchOpen(true), []);
+  const closeSearch = useCallback(() => setSearchOpen(false), []);
+
+  useShortcuts({ openSearch });
+
   return (
     <div className="flex h-screen flex-col bg-bg text-white">
       <TopBar />
@@ -24,6 +33,7 @@ export default function App() {
           <ConfigPanel />
         </aside>
       </div>
+      <NodeSearch open={searchOpen} onClose={closeSearch} />
     </div>
   );
 }

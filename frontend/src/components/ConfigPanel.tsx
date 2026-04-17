@@ -11,7 +11,7 @@ export default function ConfigPanel() {
 
   if (!node) {
     return (
-      <div className="flex h-full flex-col">
+      <div className="flex h-full flex-col animate-fade-in">
         <div className="border-b border-border px-4 py-3">
           <h2 className="font-mono text-xs uppercase tracking-wider text-white/50">Config</h2>
         </div>
@@ -34,7 +34,7 @@ export default function ConfigPanel() {
   const Panel = def.ConfigPanel;
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col animate-fade-in" key={node.id}>
       <div className="border-b border-border px-4 py-3">
         <div className="flex items-start justify-between gap-2">
           <div>
