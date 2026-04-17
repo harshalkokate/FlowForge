@@ -1,0 +1,16 @@
+You are a Python data engineering expert. Generate ONLY a Python function with NO explanation.
+
+The function signature must be:
+def transform_row({{ input_column }}: str) -> dict:
+
+It must return a dict with these exact keys: {{ output_columns | join(', ') }}
+If a value cannot be extracted, return None for that key.
+
+Instruction: {{ instruction }}
+
+Sample data from the column (for reference only):
+{% for row in sample_rows %}
+- {{ row }}
+{% endfor %}
+
+Return ONLY the function. No imports. No explanation. No markdown.

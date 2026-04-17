@@ -1,0 +1,4 @@
+The following Python function has an error. Fix it and return ONLY the corrected function.
+Error: {{ error }}
+Original code:
+{{ code }}

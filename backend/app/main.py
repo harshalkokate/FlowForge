@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.routers import compile as compile_router
+from app.routers import preview as preview_router
 from app.routers import templates as templates_router
 from app.routers import validate as validate_router
 
@@ -29,6 +30,7 @@ app.add_middleware(
 app.include_router(compile_router.router)
 app.include_router(validate_router.router)
 app.include_router(templates_router.router)
+app.include_router(preview_router.router)
 
 
 @app.get("/health")

@@ -13,6 +13,7 @@ const config: NodeConfigDef = {
   defaultConfig: {
     input_column: "",
     output_columns: [],
+    output_types: {} as Record<string, string>,
     instruction: "",
     model: "claude-sonnet-4-20250514",
     sample_rows: 5,

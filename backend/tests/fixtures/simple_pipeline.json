@@ -1,0 +1,64 @@
+{
+  "id": "simple-001",
+  "name": "customer_etl",
+  "target": "airflow",
+  "nodes": [
+    {
+      "id": "n-pg",
+      "type": "source.postgres",
+      "label": "Customers",
+      "position": {"x": 0, "y": 0},
+      "config": {
+        "host": "db.example.com",
+        "port": 5432,
+        "database": "prod",
+        "table": "customers",
+        "query": ""
+      },
+      "inputs": [],
+      "outputs": [
+        {"id": "out", "name": "output", "dataType": "dataframe", "required": false}
+      ]
+    },
+    {
+      "id": "n-py",
+      "type": "transform.python",
+      "label": "Normalize",
+      "position": {"x": 240, "y": 0},
+      "config": {
+        "function_body": "def transform(df):\n    df = df.rename(columns=str.lower)\n    return df"
+      },
+      "inputs": [
+        {"id": "in", "name": "input", "dataType": "dataframe", "required": true}
+      ],
+      "outputs": [
+        {"id": "out", "name": "output", "dataType": "dataframe", "required": false}
+      ]
+    },
+    {
+      "id": "n-s3",
+      "type": "sink.s3",
+      "label": "Customers Gold",
+      "position": {"x": 480, "y": 0},
+      "config": {
+        "bucket": "customer-gold",
+        "key_prefix": "year=2026/",
+        "format": "parquet",
+        "write_mode": "overwrite"
+      },
+      "inputs": [
+        {"id": "in", "name": "input", "dataType": "dataframe", "required": true}
+      ],
+      "outputs": []
+    }
+  ],
+  "edges": [
+    {"id": "e1", "source": "n-pg", "sourceHandle": "out", "target": "n-py", "targetHandle": "in"},
+    {"id": "e2", "source": "n-py", "sourceHandle": "out", "target": "n-s3", "targetHandle": "in"}
+  ],
+  "metadata": {
+    "created": "2026-04-17T00:00:00Z",
+    "description": "Customer ETL: postgres → python transform → s3 parquet",
+    "schedule": "0 9 * * *"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "id": "cycle-001",
+  "name": "bad_cycle",
+  "target": "airflow",
+  "nodes": [
+    {
+      "id": "a",
+      "type": "transform.python",
+      "label": "A",
+      "position": {"x": 0, "y": 0},
+      "config": {"function_body": "def transform(df):\n    return df"},
+      "inputs": [{"id": "in", "name": "input", "dataType": "dataframe", "required": true}],
+      "outputs": [{"id": "out", "name": "output", "dataType": "dataframe", "required": false}]
+    },
+    {
+      "id": "b",
+      "type": "transform.python",
+      "label": "B",
+      "position": {"x": 240, "y": 0},
+      "config": {"function_body": "def transform(df):\n    return df"},
+      "inputs": [{"id": "in", "name": "input", "dataType": "dataframe", "required": true}],
+      "outputs": [{"id": "out", "name": "output", "dataType": "dataframe", "required": false}]
+    }
+  ],
+  "edges": [
+    {"id": "e1", "source": "a", "sourceHandle": "out", "target": "b", "targetHandle": "in"},
+    {"id": "e2", "source": "b", "sourceHandle": "out", "target": "a", "targetHandle": "in"}
+  ],
+  "metadata": {"created": "2026-04-17T00:00:00Z", "description": "has a cycle"}
+}

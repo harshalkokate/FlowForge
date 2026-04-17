@@ -1,0 +1,79 @@
+{
+  "id": "complex-001",
+  "name": "contact_enrichment",
+  "target": "airflow",
+  "nodes": [
+    {
+      "id": "n-src",
+      "type": "source.s3",
+      "label": "Raw Contacts",
+      "position": {"x": 0, "y": 0},
+      "config": {"bucket": "raw", "key_prefix": "contacts/", "format": "csv"},
+      "inputs": [],
+      "outputs": [{"id": "out", "name": "output", "dataType": "dataframe", "required": false}]
+    },
+    {
+      "id": "n-clean",
+      "type": "transform.python",
+      "label": "Clean",
+      "position": {"x": 240, "y": 0},
+      "config": {
+        "function_body": "def transform(df):\n    return df.dropna(subset=['raw_text'])"
+      },
+      "inputs": [{"id": "in", "name": "input", "dataType": "dataframe", "required": true}],
+      "outputs": [{"id": "out", "name": "output", "dataType": "dataframe", "required": false}]
+    },
+    {
+      "id": "n-llm",
+      "type": "transform.llm",
+      "label": "Extract Fields",
+      "position": {"x": 480, "y": 0},
+      "config": {
+        "input_column": "raw_text",
+        "output_columns": ["company_name", "email", "phone"],
+        "instruction": "Extract company name, email and phone from raw_text.",
+        "model": "claude-sonnet-4-20250514",
+        "sample_rows": 5,
+        "batch_size": 100,
+        "on_error": "null"
+      },
+      "inputs": [{"id": "in", "name": "input", "dataType": "dataframe", "required": true}],
+      "outputs": [{"id": "out", "name": "output", "dataType": "dataframe", "required": false}]
+    },
+    {
+      "id": "n-tidy",
+      "type": "transform.python",
+      "label": "Drop Raw",
+      "position": {"x": 720, "y": 0},
+      "config": {
+        "function_body": "def transform(df):\n    return df.drop(columns=['raw_text'])"
+      },
+      "inputs": [{"id": "in", "name": "input", "dataType": "dataframe", "required": true}],
+      "outputs": [{"id": "out", "name": "output", "dataType": "dataframe", "required": false}]
+    },
+    {
+      "id": "n-sink",
+      "type": "sink.s3",
+      "label": "Contacts Gold",
+      "position": {"x": 960, "y": 0},
+      "config": {
+        "bucket": "gold",
+        "key_prefix": "contacts/",
+        "format": "parquet",
+        "write_mode": "append"
+      },
+      "inputs": [{"id": "in", "name": "input", "dataType": "dataframe", "required": true}],
+      "outputs": []
+    }
+  ],
+  "edges": [
+    {"id": "e1", "source": "n-src", "sourceHandle": "out", "target": "n-clean", "targetHandle": "in"},
+    {"id": "e2", "source": "n-clean", "sourceHandle": "out", "target": "n-llm", "targetHandle": "in"},
+    {"id": "e3", "source": "n-llm", "sourceHandle": "out", "target": "n-tidy", "targetHandle": "in"},
+    {"id": "e4", "source": "n-tidy", "sourceHandle": "out", "target": "n-sink", "targetHandle": "in"}
+  ],
+  "metadata": {
+    "created": "2026-04-17T00:00:00Z",
+    "description": "5-node enrichment pipeline with LLM step"
+  }
+}

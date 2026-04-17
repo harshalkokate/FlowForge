@@ -104,6 +104,20 @@ class ValidateResponse(BaseModel):
     warnings: list[str] = Field(default_factory=list)
 
 
+class PreviewTransformRequest(BaseModel):
+    instruction: str
+    input_column: str
+    output_columns: list[str]
+    sample_rows: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class PreviewTransformResponse(BaseModel):
+    code: str
+    attempts: int
+    input_tokens: int
+    output_tokens: int
+
+
 class NodeTemplate(BaseModel):
     type: NodeType
     category: Literal["Ingestion", "Transform", "Load", "Control"]
