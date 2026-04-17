@@ -1,0 +1,15 @@
+[project]
+name = "flowforge-backend"
+version = "0.1.0"
+description = "FlowForge backend — FastAPI + codegen + LLM"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra -q"
+
+[tool.black]
+line-length = 100
+target-version = ["py311"]
