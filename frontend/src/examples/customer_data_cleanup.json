@@ -1,0 +1,76 @@
+{
+  "id": "example-customer-cleanup",
+  "name": "Customer Data Cleanup",
+  "target": "airflow",
+  "metadata": {
+    "created": "2026-04-17T00:00:00Z",
+    "description": "Extract name/email from raw support-ticket text and load into Postgres."
+  },
+  "nodes": [
+    {
+      "id": "src_s3",
+      "type": "source.s3",
+      "label": "Raw Tickets (CSV)",
+      "position": { "x": 40, "y": 120 },
+      "config": {
+        "bucket": "flowforge-demo",
+        "key_prefix": "inbound/tickets.csv",
+        "format": "csv"
+      },
+      "inputs": [],
+      "outputs": [{ "id": "out", "name": "output", "dataType": "dataframe", "required": false }]
+    },
+    {
+      "id": "llm_extract",
+      "type": "transform.llm",
+      "label": "Extract Fields",
+      "position": { "x": 360, "y": 120 },
+      "config": {
+        "input_column": "raw_text",
+        "output_columns": ["customer_name", "email", "order_total"],
+        "output_types": {
+          "customer_name": "string",
+          "email": "string",
+          "order_total": "float"
+        },
+        "instruction": "Extract the customer's name, email address, and order total from this raw support-ticket text. Return null for any field not found.",
+        "model": "claude-sonnet-4-20250514",
+        "sample_rows": 5,
+        "batch_size": 100,
+        "on_error": "null"
+      },
+      "inputs": [{ "id": "in", "name": "input", "dataType": "dataframe", "required": true }],
+      "outputs": [{ "id": "out", "name": "output", "dataType": "dataframe", "required": false }]
+    },
+    {
+      "id": "sink_pg",
+      "type": "sink.postgres",
+      "label": "Customers (Postgres)",
+      "position": { "x": 700, "y": 120 },
+      "config": {
+        "host": "warehouse.internal",
+        "database": "analytics",
+        "table": "customers_clean",
+        "write_mode": "upsert"
+      },
+      "inputs": [{ "id": "in", "name": "input", "dataType": "dataframe", "required": true }],
+      "outputs": []
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "src_s3",
+      "sourceHandle": "out",
+      "target": "llm_extract",
+      "targetHandle": "in"
+    },
+    {
+      "id": "e2",
+      "source": "llm_extract",
+      "sourceHandle": "out",
+      "target": "sink_pg",
+      "targetHandle": "in"
+    }
+  ]
+}

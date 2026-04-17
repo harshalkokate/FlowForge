@@ -3,6 +3,7 @@ from fastapi import APIRouter, HTTPException
 from app.codegen.airflow import AirflowCodeGenerator
 from app.codegen.base import sanitize_id
 from app.codegen.graph_validator import validate_graph
+from app.codegen.spark import SparkCodeGenerator
 from app.models.pipeline import CompileRequest, CompileResponse, CompileStats
 
 router = APIRouter(tags=["compile"])
@@ -25,7 +26,7 @@ async def compile_pipeline(req: CompileRequest) -> CompileResponse:
         filename = f"{sanitize_id(req.graph.name) or 'pipeline'}_dag.py"
         llm_calls = gen.llm_calls
     elif target == "spark":
-        code = _stub("PySpark")
+        code = SparkCodeGenerator().generate(req.graph)
         filename = f"{sanitize_id(req.graph.name) or 'pipeline'}_spark.py"
     elif target == "dbt":
         code = _stub("dbt")

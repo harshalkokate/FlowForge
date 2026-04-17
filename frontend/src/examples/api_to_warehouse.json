@@ -1,0 +1,87 @@
+{
+  "id": "example-api-to-warehouse",
+  "name": "API to Warehouse",
+  "target": "airflow",
+  "metadata": {
+    "created": "2026-04-17T00:00:00Z",
+    "description": "Normalize REST API events, enrich via Postgres dimension, land in BigQuery."
+  },
+  "nodes": [
+    {
+      "id": "src_api",
+      "type": "source.api",
+      "label": "Events API",
+      "position": { "x": 40, "y": 60 },
+      "config": {
+        "url": "https://api.example.com/v1/events",
+        "method": "GET",
+        "headers": { "Authorization": "Bearer ${API_TOKEN}" },
+        "params": { "since": "{{ ds }}" }
+      },
+      "inputs": [],
+      "outputs": [{ "id": "out", "name": "output", "dataType": "dataframe", "required": false }]
+    },
+    {
+      "id": "normalize",
+      "type": "transform.python",
+      "label": "Normalize JSON",
+      "position": { "x": 320, "y": 60 },
+      "config": {
+        "function_body": "def transform(df):\n    flat = pd.json_normalize(df.to_dict(orient='records'))\n    flat.columns = [c.replace('.', '_') for c in flat.columns]\n    return flat"
+      },
+      "inputs": [{ "id": "in", "name": "input", "dataType": "dataframe", "required": true }],
+      "outputs": [{ "id": "out", "name": "output", "dataType": "dataframe", "required": false }]
+    },
+    {
+      "id": "dim_users",
+      "type": "source.postgres",
+      "label": "Users Dimension",
+      "position": { "x": 320, "y": 260 },
+      "config": {
+        "host": "db.internal",
+        "port": 5432,
+        "database": "core",
+        "table": "dim_users",
+        "query": ""
+      },
+      "inputs": [],
+      "outputs": [{ "id": "out", "name": "output", "dataType": "dataframe", "required": false }]
+    },
+    {
+      "id": "join_users",
+      "type": "transform.join",
+      "label": "Enrich with User",
+      "position": { "x": 620, "y": 160 },
+      "config": {
+        "left_key": "user_id",
+        "right_key": "id",
+        "how": "left"
+      },
+      "inputs": [
+        { "id": "left", "name": "left", "dataType": "dataframe", "required": true },
+        { "id": "right", "name": "right", "dataType": "dataframe", "required": true }
+      ],
+      "outputs": [{ "id": "out", "name": "output", "dataType": "dataframe", "required": false }]
+    },
+    {
+      "id": "sink_bq",
+      "type": "sink.bigquery",
+      "label": "Events Warehouse",
+      "position": { "x": 940, "y": 160 },
+      "config": {
+        "project": "acme-analytics",
+        "dataset": "events",
+        "table": "events_enriched",
+        "write_mode": "append"
+      },
+      "inputs": [{ "id": "in", "name": "input", "dataType": "dataframe", "required": true }],
+      "outputs": []
+    }
+  ],
+  "edges": [
+    { "id": "e1", "source": "src_api", "sourceHandle": "out", "target": "normalize", "targetHandle": "in" },
+    { "id": "e2", "source": "normalize", "sourceHandle": "out", "target": "join_users", "targetHandle": "left" },
+    { "id": "e3", "source": "dim_users", "sourceHandle": "out", "target": "join_users", "targetHandle": "right" },
+    { "id": "e4", "source": "join_users", "sourceHandle": "out", "target": "sink_bq", "targetHandle": "in" }
+  ]
+}

@@ -1,6 +1,19 @@
-import { Loader2, Play, Zap } from "lucide-react";
+import {
+  BookOpen,
+  Check,
+  FolderOpen,
+  Loader2,
+  MoreHorizontal,
+  Play,
+  Save,
+  Zap,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { usePipelineStore, type Target } from "../store/pipelineStore";
+import toast from "react-hot-toast";
+import { useAutosave, useRestorePrompt } from "../hooks/useAutosave";
+import { usePipelineStore, type SerializedGraph, type Target } from "../store/pipelineStore";
+import ExamplesMenu from "./ExamplesMenu";
+import ExportMenu from "./ExportMenu";
 
 const TARGETS: Target[] = ["airflow", "spark", "dbt"];
 const TARGET_LABELS: Record<Target, string> = {
@@ -8,6 +21,10 @@ const TARGET_LABELS: Record<Target, string> = {
   spark: "PySpark",
   dbt: "dbt",
 };
+
+function sanitizeFilename(name: string): string {
+  return (name || "pipeline").replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "pipeline";
+}
 
 export default function TopBar() {
   const name = usePipelineStore((s) => s.pipelineName);
@@ -18,10 +35,18 @@ export default function TopBar() {
   const isCompiling = usePipelineStore((s) => s.isCompiling);
   const nodeCount = usePipelineStore((s) => s.nodes.length);
   const edgeCount = usePipelineStore((s) => s.edges.length);
+  const serialize = usePipelineStore((s) => s.serializeGraph);
+  const loadGraph = usePipelineStore((s) => s.loadGraph);
+
+  const { savedLabel } = useAutosave();
+  useRestorePrompt();
 
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(name);
+  const [examplesOpen, setExamplesOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => setDraft(name), [name]);
   useEffect(() => {
@@ -34,8 +59,43 @@ export default function TopBar() {
     setEditing(false);
   };
 
+  const onSave = () => {
+    if (nodeCount === 0) {
+      toast.error("Add at least one node before saving");
+      return;
+    }
+    const g = serialize();
+    const blob = new Blob([JSON.stringify(g, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `flowforge_${sanitizeFilename(name)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    toast.success("Pipeline saved");
+  };
+
+  const onLoadFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as SerializedGraph;
+      if (!parsed?.nodes || !Array.isArray(parsed.nodes)) {
+        throw new Error("Missing nodes[]");
+      }
+      loadGraph(parsed);
+      toast.success(`Loaded: ${parsed.name}`);
+    } catch (err) {
+      toast.error(`Invalid pipeline file: ${(err as Error).message}`);
+    }
+  };
+
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between border-b border-border bg-bg-panel px-4">
+    <header className="relative flex h-14 shrink-0 items-center justify-between border-b border-border bg-bg-panel px-4">
       <div className="flex items-center gap-3">
         <div className="flex h-8 w-8 items-center justify-center rounded bg-accent/15 ring-1 ring-accent/30">
           <Zap className="h-4 w-4 text-accent" fill="currentColor" />
@@ -73,9 +133,54 @@ export default function TopBar() {
           {nodeCount} {nodeCount === 1 ? "node" : "nodes"} · {edgeCount}{" "}
           {edgeCount === 1 ? "edge" : "edges"}
         </span>
+        {savedLabel && (
+          <span className="flex items-center gap-1 font-mono text-[10px] text-state-success animate-fade-in">
+            <Check size={10} />
+            {savedLabel}
+          </span>
+        )}
       </div>
 
       <div className="flex items-center gap-2">
+        <button
+          onClick={onSave}
+          className="flex items-center gap-1 rounded border border-border px-2 py-1 text-xs font-mono text-white/70 hover:border-accent hover:text-white"
+          title="Download as JSON"
+        >
+          <Save size={12} />
+          Save
+        </button>
+        <button
+          onClick={() => fileInputRef.current?.click()}
+          className="flex items-center gap-1 rounded border border-border px-2 py-1 text-xs font-mono text-white/70 hover:border-accent hover:text-white"
+          title="Load a pipeline .json"
+        >
+          <FolderOpen size={12} />
+          Load
+        </button>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="application/json,.json"
+          className="hidden"
+          onChange={onLoadFile}
+        />
+        <div className="relative">
+          <button
+            onClick={() => {
+              setExportOpen(false);
+              setExamplesOpen((o) => !o);
+            }}
+            className="flex items-center gap-1 rounded border border-border px-2 py-1 text-xs font-mono text-white/70 hover:border-accent hover:text-white"
+          >
+            <BookOpen size={12} />
+            Examples
+          </button>
+          <ExamplesMenu open={examplesOpen} onClose={() => setExamplesOpen(false)} />
+        </div>
+
+        <div className="mx-1 h-5 w-px bg-border" />
+
         <div className="flex rounded-md border border-border bg-bg p-0.5 text-xs font-mono">
           {TARGETS.map((t) => (
             <button
@@ -104,6 +209,19 @@ export default function TopBar() {
           )}
           {isCompiling ? "Compiling…" : "Compile"}
         </button>
+        <div className="relative">
+          <button
+            onClick={() => {
+              setExamplesOpen(false);
+              setExportOpen((o) => !o);
+            }}
+            className="flex h-7 w-7 items-center justify-center rounded border border-border text-white/60 hover:border-accent hover:text-white"
+            title="Export options"
+          >
+            <MoreHorizontal size={14} />
+          </button>
+          <ExportMenu open={exportOpen} onClose={() => setExportOpen(false)} />
+        </div>
       </div>
     </header>
   );

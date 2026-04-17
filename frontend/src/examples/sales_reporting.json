@@ -1,0 +1,68 @@
+{
+  "id": "example-sales-reporting",
+  "name": "Sales Reporting",
+  "target": "airflow",
+  "metadata": {
+    "created": "2026-04-17T00:00:00Z",
+    "description": "Aggregate Postgres orders by day, add derived metrics, land Parquet in S3.",
+    "schedule": "0 9 * * *"
+  },
+  "nodes": [
+    {
+      "id": "src_orders",
+      "type": "source.postgres",
+      "label": "Orders",
+      "position": { "x": 40, "y": 120 },
+      "config": {
+        "host": "db.internal",
+        "port": 5432,
+        "database": "sales",
+        "table": "orders",
+        "query": ""
+      },
+      "inputs": [],
+      "outputs": [{ "id": "out", "name": "output", "dataType": "dataframe", "required": false }]
+    },
+    {
+      "id": "agg_daily",
+      "type": "transform.sql",
+      "label": "Aggregate Daily",
+      "position": { "x": 320, "y": 120 },
+      "config": {
+        "sql": "SELECT DATE(ordered_at) AS day, COUNT(*) AS orders, SUM(total_cents)/100.0 AS revenue FROM input GROUP BY DATE(ordered_at)"
+      },
+      "inputs": [{ "id": "in", "name": "input", "dataType": "dataframe", "required": true }],
+      "outputs": [{ "id": "out", "name": "output", "dataType": "dataframe", "required": false }]
+    },
+    {
+      "id": "metrics",
+      "type": "transform.python",
+      "label": "Add Metrics",
+      "position": { "x": 620, "y": 120 },
+      "config": {
+        "function_body": "def transform(df):\n    df = df.sort_values('day')\n    df['revenue_7d_avg'] = df['revenue'].rolling(7, min_periods=1).mean()\n    df['aov'] = df['revenue'] / df['orders'].replace(0, 1)\n    return df"
+      },
+      "inputs": [{ "id": "in", "name": "input", "dataType": "dataframe", "required": true }],
+      "outputs": [{ "id": "out", "name": "output", "dataType": "dataframe", "required": false }]
+    },
+    {
+      "id": "sink_s3",
+      "type": "sink.s3",
+      "label": "Daily Report (Parquet)",
+      "position": { "x": 940, "y": 120 },
+      "config": {
+        "bucket": "flowforge-reports",
+        "key_prefix": "daily_sales/",
+        "format": "parquet",
+        "write_mode": "overwrite"
+      },
+      "inputs": [{ "id": "in", "name": "input", "dataType": "dataframe", "required": true }],
+      "outputs": []
+    }
+  ],
+  "edges": [
+    { "id": "e1", "source": "src_orders", "sourceHandle": "out", "target": "agg_daily", "targetHandle": "in" },
+    { "id": "e2", "source": "agg_daily", "sourceHandle": "out", "target": "metrics", "targetHandle": "in" },
+    { "id": "e3", "source": "metrics", "sourceHandle": "out", "target": "sink_s3", "targetHandle": "in" }
+  ]
+}

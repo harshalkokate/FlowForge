@@ -31,6 +31,29 @@ interface Snapshot {
   edges: Edge[];
 }
 
+export interface SerializedGraph {
+  id: string;
+  name: string;
+  target: Target;
+  nodes: Array<{
+    id: string;
+    type: NodeType;
+    label: string;
+    position: XYPosition;
+    config: Record<string, unknown>;
+    inputs: { id: string; name: string; dataType: string; required: boolean }[];
+    outputs: { id: string; name: string; dataType: string; required: boolean }[];
+  }>;
+  edges: Array<{
+    id: string;
+    source: string;
+    sourceHandle: string;
+    target: string;
+    targetHandle: string;
+  }>;
+  metadata: { created: string; description: string; schedule?: string | null };
+}
+
 interface PipelineStore {
   nodes: AppNode[];
   edges: Edge[];
@@ -44,6 +67,8 @@ interface PipelineStore {
 
   addNode: (type: NodeType, position: XYPosition) => void;
   addNodeAtCenter: (type: NodeType) => void;
+  loadGraph: (graph: SerializedGraph) => void;
+  serializeGraph: () => SerializedGraph;
   updateNodeConfig: (nodeId: string, patch: Record<string, unknown>) => void;
   deleteNode: (nodeId: string) => void;
   deleteSelected: () => void;
@@ -134,6 +159,64 @@ export const usePipelineStore = create<PipelineStore>((set, get) => {
       if (!node) return;
       pushHistory();
       set((s) => ({ nodes: [...s.nodes, node], selectedNodeId: node.id }));
+    },
+
+    loadGraph: (g) => {
+      const nodes: AppNode[] = g.nodes.map((n) => ({
+        id: n.id,
+        type: n.type,
+        position: n.position,
+        data: {
+          label: n.label,
+          nodeType: n.type,
+          config: { ...n.config },
+          inputs: n.inputs.map((p) => ({ ...p })) as AppNode["data"]["inputs"],
+          outputs: n.outputs.map((p) => ({ ...p })) as AppNode["data"]["outputs"],
+        },
+      }));
+      const edges: Edge[] = g.edges.map((e) => ({
+        id: e.id,
+        source: e.source,
+        target: e.target,
+        sourceHandle: e.sourceHandle || undefined,
+        targetHandle: e.targetHandle || undefined,
+      }));
+      set({
+        nodes,
+        edges,
+        pipelineName: g.name,
+        target: g.target,
+        selectedNodeId: null,
+        compileResult: null,
+        past: [],
+        future: [],
+      });
+    },
+
+    serializeGraph: () => {
+      const { nodes, edges, pipelineName, target } = get();
+      return {
+        id: "current",
+        name: pipelineName,
+        target,
+        nodes: nodes.map((n) => ({
+          id: n.id,
+          type: n.data.nodeType,
+          label: n.data.label,
+          position: n.position,
+          config: n.data.config,
+          inputs: n.data.inputs,
+          outputs: n.data.outputs,
+        })),
+        edges: edges.map((e) => ({
+          id: e.id,
+          source: e.source,
+          sourceHandle: e.sourceHandle ?? "",
+          target: e.target,
+          targetHandle: e.targetHandle ?? "",
+        })),
+        metadata: { created: new Date().toISOString(), description: "" },
+      };
     },
 
     updateNodeConfig: (nodeId, patch) => {
