@@ -1,13 +1,17 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 
 from app.llm.client import get_client
 from app.models.pipeline import PreviewTransformRequest, PreviewTransformResponse
+from app.rate_limit import limiter
 
 router = APIRouter(tags=["preview"])
 
 
 @router.post("/preview-transform", response_model=PreviewTransformResponse)
-async def preview_transform(req: PreviewTransformRequest) -> PreviewTransformResponse:
+@limiter.limit("5/minute")
+async def preview_transform(
+    request: Request, req: PreviewTransformRequest
+) -> PreviewTransformResponse:
     if not req.instruction.strip():
         raise HTTPException(status_code=422, detail="instruction is required")
     if not req.input_column.strip():

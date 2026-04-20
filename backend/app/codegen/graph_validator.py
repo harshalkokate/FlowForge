@@ -1,13 +1,20 @@
 from __future__ import annotations
 
+import ast
+import re
 from dataclasses import dataclass, field
 from typing import get_args
 
 import networkx as nx
 
-from app.models.pipeline import NodeType, PipelineGraph
+from app.models.pipeline import FlowNode, NodeType, PipelineGraph
 
 VALID_NODE_TYPES = set(get_args(NodeType))
+
+MAX_LLM_NODES_PER_GRAPH = 20
+MAX_NODES_PER_GRAPH = 500
+
+_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?$")
 
 
 @dataclass
@@ -23,6 +30,17 @@ class ValidationResult:
 def validate_graph(graph: PipelineGraph) -> ValidationResult:
     r = ValidationResult()
 
+    if len(graph.nodes) > MAX_NODES_PER_GRAPH:
+        r.errors.append(
+            f"Graph has {len(graph.nodes)} nodes (max {MAX_NODES_PER_GRAPH})."
+        )
+
+    llm_count = sum(1 for n in graph.nodes if n.type == "transform.llm")
+    if llm_count > MAX_LLM_NODES_PER_GRAPH:
+        r.errors.append(
+            f"Graph has {llm_count} transform.llm nodes (max {MAX_LLM_NODES_PER_GRAPH})."
+        )
+
     node_by_id = {n.id: n for n in graph.nodes}
     if len(node_by_id) != len(graph.nodes):
         r.errors.append("Duplicate node ids detected.")
@@ -30,6 +48,9 @@ def validate_graph(graph: PipelineGraph) -> ValidationResult:
     for node in graph.nodes:
         if node.type not in VALID_NODE_TYPES:
             r.errors.append(f"Unknown node type: {node.type!r} on node {node.id!r}")
+            continue
+        for err in _validate_node_config(node):
+            r.errors.append(err)
 
     input_ports_connected: dict[tuple[str, str], int] = {}
     for edge in graph.edges:
@@ -78,3 +99,48 @@ def validate_graph(graph: PipelineGraph) -> ValidationResult:
             r.warnings.append(f"Node {node.id!r} ({node.type}) is disconnected")
 
     return r
+
+
+def _validate_node_config(node: FlowNode) -> list[str]:
+    """Per-node config validation. Catches injection-shaped inputs early so
+    /compile can return 422 instead of emitting dangerous code."""
+    errors: list[str] = []
+    cfg = node.config or {}
+
+    if node.type == "transform.python":
+        body = cfg.get("function_body", "")
+        if not isinstance(body, str):
+            errors.append(f"Node {node.id!r}: function_body must be a string")
+        elif body.strip():
+            try:
+                tree = ast.parse(body)
+            except SyntaxError as exc:
+                errors.append(f"Node {node.id!r}: function_body is not valid Python: {exc}")
+            else:
+                if not any(
+                    isinstance(n, ast.FunctionDef) and n.name == "transform"
+                    for n in tree.body
+                ):
+                    errors.append(
+                        f"Node {node.id!r}: function_body must define `def transform(df)`"
+                    )
+
+    elif node.type == "source.postgres":
+        table = str(cfg.get("table", "") or "")
+        query = str(cfg.get("query", "") or "")
+        if not query and not table:
+            errors.append(f"Node {node.id!r}: source.postgres needs either `table` or `query`")
+        if table and not _IDENT_RE.match(table):
+            errors.append(
+                f"Node {node.id!r}: table {table!r} is not a valid identifier "
+                "(letters/digits/underscore, optional schema prefix)"
+            )
+        if query:
+            stripped = query.rstrip().rstrip(";")
+            if ";" in stripped:
+                errors.append(
+                    f"Node {node.id!r}: query must be a single SQL statement "
+                    "(no embedded `;`)"
+                )
+
+    return errors

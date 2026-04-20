@@ -106,8 +106,9 @@ class AnthropicClient:
             total_out += t_out
             code = _strip_fence(text)
             try:
-                ast.parse(code)
-                _assert_defines_transform_row(code)
+                tree = ast.parse(code)
+                _assert_defines_transform_row(tree)
+                _assert_no_forbidden(tree)
                 return TransformResult(
                     code=code,
                     attempts=attempt,
@@ -120,7 +121,10 @@ class AnthropicClient:
                     "generated code invalid on attempt %d: %s", attempt, exc
                 )
                 prompt = self._render(
-                    "fix_code.txt", error=str(exc), code=code
+                    "fix_code.txt",
+                    error=str(exc),
+                    code=code,
+                    instruction=instruction,
                 )
         raise RuntimeError(
             f"LLM failed to produce valid Python after {MAX_ATTEMPTS} attempts: {last_error}"
@@ -134,12 +138,59 @@ def _strip_fence(text: str) -> str:
     return text.strip()
 
 
-def _assert_defines_transform_row(code: str) -> None:
-    tree = ast.parse(code)
-    for node in tree.body:
+FORBIDDEN_CALLS: frozenset[str] = frozenset(
+    {
+        "open",
+        "exec",
+        "eval",
+        "compile",
+        "__import__",
+        "getattr",
+        "setattr",
+        "globals",
+        "locals",
+        "vars",
+        "input",
+        "help",
+        "breakpoint",
+    }
+)
+
+
+def _assert_defines_transform_row(tree: ast.AST) -> None:
+    for node in getattr(tree, "body", []):
         if isinstance(node, ast.FunctionDef) and node.name == "transform_row":
             return
     raise ValueError("Generated code must define a top-level `transform_row` function")
+
+
+def _assert_no_forbidden(tree: ast.AST) -> None:
+    """AST-walk rejecting imports and dangerous builtins.
+
+    LLMs can be steered by prompt injection to emit code that passes
+    `ast.parse` but exfiltrates data via `import requests` + `.post(...)`.
+    The prompt tells them not to; this enforces it.
+    """
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            raise ValueError(
+                "Generated code must not use `import` or `from ... import`"
+            )
+        if isinstance(node, ast.Call):
+            fn = node.func
+            if isinstance(fn, ast.Name) and fn.id in FORBIDDEN_CALLS:
+                raise ValueError(
+                    f"Generated code must not call {fn.id!r}"
+                )
+            if isinstance(fn, ast.Attribute):
+                attr = fn.attr
+                if attr in {"system", "popen", "spawn", "run", "Popen"}:
+                    raise ValueError(
+                        f"Generated code must not call subprocess/os method {attr!r}"
+                    )
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+            if node.value.id == "__builtins__":
+                raise ValueError("Generated code must not touch `__builtins__`")
 
 
 _default: AnthropicClient | None = None

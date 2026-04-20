@@ -24,6 +24,16 @@ from app.models.pipeline import FlowNode, PipelineGraph
 
 _log = logging.getLogger(__name__)
 
+SUPPORTED_NODE_TYPES: frozenset[str] = frozenset(
+    {
+        "source.postgres",
+        "source.s3",
+        "transform.python",
+        "transform.llm",
+        "sink.s3",
+    }
+)
+
 
 class AirflowCodeGenerator(BaseCodeGenerator):
     target = "airflow"

@@ -1,16 +1,19 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 
+from app.codegen.airflow import SUPPORTED_NODE_TYPES as AIRFLOW_SUPPORTED
 from app.codegen.airflow import AirflowCodeGenerator
 from app.codegen.base import sanitize_id
 from app.codegen.graph_validator import validate_graph
 from app.codegen.spark import SparkCodeGenerator
 from app.models.pipeline import CompileRequest, CompileResponse, CompileStats
+from app.rate_limit import limiter
 
 router = APIRouter(tags=["compile"])
 
 
 @router.post("/compile", response_model=CompileResponse)
-async def compile_pipeline(req: CompileRequest) -> CompileResponse:
+@limiter.limit("10/minute")
+async def compile_pipeline(request: Request, req: CompileRequest) -> CompileResponse:
     result = validate_graph(req.graph)
     if not result.ok:
         raise HTTPException(
@@ -19,6 +22,22 @@ async def compile_pipeline(req: CompileRequest) -> CompileResponse:
         )
 
     target = req.graph.target
+    if target == "airflow":
+        unsupported = sorted(
+            {n.type for n in req.graph.nodes if n.type not in AIRFLOW_SUPPORTED}
+        )
+        if unsupported:
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "errors": [
+                        f"Airflow target does not support node type {t!r} yet"
+                        for t in unsupported
+                    ],
+                    "warnings": result.warnings,
+                },
+            )
+
     llm_calls = 0
     if target == "airflow":
         gen = AirflowCodeGenerator()
